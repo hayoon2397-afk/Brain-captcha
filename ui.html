@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>이성 회복 캡챠 (Rationality CAPTCHA) 프로토타입</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #1a1a2e; display: flex; justify-content: center; align-items: center; min-height: 100vh; font-family: 'Pretendard', -apple-system, sans-serif; margin: 0; color: white; overflow: hidden; }
+        
+        .phone-container { width: 375px; height: 812px; background-color: #000; border-radius: 40px; box-shadow: 0 0 50px rgba(0, 0, 0, 0.8); overflow: hidden; position: relative; border: 8px solid #222; }
+        
+        .video-container { width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 20px; transition: all 0.3s ease; position: relative; }
+        
+        .system1-overload { animation: glitch 0.3s infinite; filter: saturate(300%) contrast(150%) hue-rotate(90deg); }
+        .system1-blur { filter: blur(4px) grayscale(80%); }
+
+        @keyframes glitch {
+            0% { transform: translate(0) }
+            20% { transform: translate(-2px, 2px) }
+            40% { transform: translate(-2px, -2px) }
+            60% { transform: translate(2px, 2px) }
+            80% { transform: translate(2px, -2px) }
+            100% { transform: translate(0) }
+        }
+        
+        .ui-overlay { position: absolute; bottom: 0; left: 0; right: 0; padding: 20px; padding-bottom: 40px; background: linear-gradient(transparent, rgba(0,0,0,0.9)); z-index: 10; }
+        
+        .brain-monitor { position: absolute; top: 40px; left: 20px; right: 20px; background: rgba(0,0,0,0.7); border-radius: 15px; padding: 15px; border: 1px solid #444; z-index: 10; backdrop-filter: blur(10px); }
+        
+        .captcha-modal { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(10, 0, 0, 0.95); z-index: 50; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 30px; text-align: center; transform: translateY(100%); transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .captcha-modal.active { transform: translateY(0); }
+        
+        .swipe-btn { position: absolute; top: 50%; right: 15px; transform: translateY(-50%); background: rgba(255,255,255,0.2); backdrop-filter: blur(5px); width: 50px; height: 50px; border-radius: 25px; display: flex; justify-content: center; align-items: center; cursor: pointer; z-index: 20; box-shadow: 0 0 15px rgba(255,255,255,0.1); }
+        .swipe-btn:active { background: rgba(255,255,255,0.4); transform: translateY(-50%) scale(0.9); }
+        
+        .captcha-input { width: 100%; background: transparent; border: none; border-bottom: 2px solid #555; color: #00ffcc; font-size: 1.1rem; text-align: center; padding: 10px; margin-top: 20px; outline: none; transition: border-color 0.3s; font-family: monospace; }
+        .captcha-input:focus { border-bottom-color: #00ffcc; }
+        
+        .pulse-red { animation: pulse-red 1s infinite; }
+        @keyframes pulse-red { 0% { color: #ff4444; text-shadow: 0 0 10px #ff4444; } 50% { color: #ffaaaa; text-shadow: 0 0 20px #ff4444; } 100% { color: #ff4444; text-shadow: 0 0 10px #ff4444; } }
+    </style>
+</head>
+<body>
+
+    <div class="phone-container">
+        <!-- 상단 뇌 상태 모니터 -->
+        <div class="brain-monitor">
+            <div class="flex justify-between items-center mb-2">
+                <span class="text-xs font-bold text-gray-400">System 1 (속도) 폭주 지수</span>
+                <span id="sys1-text" class="text-xs font-bold text-red-400">안정</span>
+            </div>
+            <div class="w-full bg-gray-800 rounded-full h-1.5 mb-3">
+                <div id="sys1-bar" class="bg-red-500 h-1.5 rounded-full transition-all duration-300" style="width: 10%;"></div>
+            </div>
+            
+            <div class="flex justify-between items-center mb-3">
+                <span class="text-xs font-bold text-gray-400">System 2 (이성) 개입 지수</span>
+                <span id="sys2-text" class="text-xs font-bold text-blue-400">정상</span>
+            </div>
+            <div class="w-full bg-gray-800 rounded-full h-1.5 mb-3">
+                <div id="sys2-bar" class="bg-blue-500 h-1.5 rounded-full transition-all duration-300" style="width: 100%;"></div>
+            </div>
+
+            <div class="flex justify-between items-center mb-1">
+                <span class="text-xs font-bold text-gray-400">필터 버블 (편식) 지수</span>
+                <span id="bubble-text" class="text-xs font-bold text-yellow-400">다양성 유지</span>
+            </div>
+            <div class="w-full bg-gray-800 rounded-full h-1.5">
+                <div id="bubble-bar" class="bg-yellow-500 h-1.5 rounded-full transition-all duration-300" style="width: 0%;"></div>
+            </div>
+        </div>
+
+        <!-- 영상 영역 -->
+        <div id="video-bg" class="video-container" style="background: linear-gradient(135deg, #2b5876 0%, #4e4376 100%);">
+            <div id="video-category" class="absolute top-[180px] px-3 py-1 bg-black bg-opacity-60 rounded-full text-xs font-bold text-gray-200 tracking-wider">카테고리: 일반</div>
+            <div class="text-7xl mb-6 mt-8 drop-shadow-lg" id="video-icon">📰</div>
+            <h2 id="video-title" class="text-3xl font-extrabold mb-3 leading-tight drop-shadow-md">일반적인 뉴스 콘텐츠</h2>
+            <p id="video-desc" class="text-sm text-gray-300 px-4">평범하고 이성적인 정보가 제공되고 있습니다.</p>
+        </div>
+
+        <!-- 스와이프 버튼 -->
+        <div class="swipe-btn flex flex-col" onclick="rapidScroll()" title="다음 영상">
+            <i class="fas fa-chevron-up text-white text-xl"></i>
+        </div>
+
+        <!-- 하단 UI -->
+        <div class="ui-overlay">
+            <div class="flex items-end justify-between">
+                <div>
+                    <h3 class="font-bold text-lg drop-shadow-md">@도파민_알고리즘</h3>
+                    <p class="text-xs mt-1 text-gray-300">#무한스크롤 #자극</p>
+                </div>
+                <div class="flex flex-col items-center gap-5 text-2xl drop-shadow-md">
+                    <i class="fas fa-heart text-white hover:text-red-500 transition cursor-pointer"></i>
+                    <i class="fas fa-comment text-white"></i>
+                    <i class="fas fa-share text-white"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- 캡챠 모달 -->
+        <div id="captcha-modal" class="captcha-modal">
+            <div class="text-6xl mb-4 pulse-red" id="captcha-icon"><i class="fas fa-brain"></i></div>
+            <h2 class="text-2xl font-black mb-2 text-white tracking-widest" id="captcha-title">SYSTEM 2 로딩 중...</h2>
+            <p id="captcha-desc" class="text-gray-400 text-sm mb-6 leading-relaxed">
+                현재 전두엽 기능이 저하되었습니다.<br>
+                <strong>'인지 마찰'</strong>이 발생했습니다.
+            </p>
+            
+            <div class="bg-gray-900 border border-red-500 p-5 rounded-xl text-left w-full shadow-2xl mb-2">
+                <span id="captcha-badge" class="text-xs font-bold text-red-400 border border-red-400 px-2 py-1 rounded mb-3 inline-block">🔒 스크롤 잠금</span>
+                <p class="text-sm text-gray-300 mb-2">잠금을 해제하려면 문장을 <strong>정확히 타이핑</strong>하십시오.</p>
+                
+                <div class="bg-black p-3 rounded text-center my-4 border border-gray-700">
+                    <span id="target-sentence" class="font-bold text-lg text-blue-300 select-none">나는 알고리즘의 노예가 아니다</span>
+                </div>
+                
+                <input type="text" id="captcha-input" class="captcha-input" placeholder="여기에 입력하세요..." autocomplete="off">
+                <p id="error-msg" class="text-red-500 text-xs mt-2 text-center h-4 opacity-0 transition-opacity">일치하지 않습니다.</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const videos = [
+            { category: "가십/연예", title: "B연예인 인성 논란", icon: "🔥", color: "linear-gradient(135deg, #141E30 0%, #243B55 100%)", desc: "타인을 혐오하게 만드는 가십 쇼츠" },
+            { category: "가십/연예", title: "유명 아이돌 숨겨진 과거", icon: "📸", color: "linear-gradient(135deg, #4b134f 0%, #c94b4b 100%)", desc: "사생활 폭로 영상" },
+            { category: "경제/코인", title: "1%만 아는 코인 비밀", icon: "💰", color: "linear-gradient(135deg, #FDC830 0%, #F37335 100%)", desc: "FOMO 자극 경제 쇼츠" },
+            { category: "경제/코인", title: "이 주식 안 사면 후회", icon: "📈", color: "linear-gradient(135deg, #11998e 0%, #38ef7d 100%)", desc: "투자 심리 조종 영상" },
+            { category: "정치/이슈", title: "A당 막말 논란", icon: "😡", color: "linear-gradient(135deg, #870000 0%, #190A05 100%)", desc: "분노 유발 정치 쇼츠" },
+            { category: "건강/뷰티", title: "당장 버리세요!", icon: "😱", color: "linear-gradient(135deg, #FF416C 0%, #FF4B2B 100%)", desc: "공포 조장 건강 쇼츠" }
+        ];
+
+        const speedSentences = ["나는 알고리즘의 노예가 아니다", "생각을 멈추면 조종당한다"];
+        const bubbleSentences = ["나는 하나의 세상에 갇히지 않는다", "알고리즘의 추천을 의심하라"];
+
+        let index = 0;
+        let rapidClickCount = 0;
+        let lastClickTime = 0;
+        let sys1Level = 10;
+        let sys2Level = 100;
+        let lastCategory = "";
+        let consecutiveCategoryCount = 0;
+        let isLocked = false;
+
+        function updateMonitor() {
+            document.getElementById('sys1-bar').style.width = sys1Level + '%';
+            document.getElementById('sys2-bar').style.width = sys2Level + '%';
+            
+            let bubbleLevel = (consecutiveCategoryCount / 3) * 100;
+            if(bubbleLevel > 100) bubbleLevel = 100;
+            document.getElementById('bubble-bar').style.width = bubbleLevel + '%';
+            
+            document.getElementById('sys1-text').innerText = sys1Level > 70 ? "경고!" : "안정";
+            document.getElementById('sys2-text').innerText = sys2Level < 30 ? "마비" : "정상";
+            document.getElementById('bubble-text').innerText = bubbleLevel >= 100 ? "위험: 확증편향" : (bubbleLevel >= 60 ? "편식 주의" : "다양성 유지");
+        }
+
+        function rapidScroll() {
+            if (isLocked) return;
+
+            const now = new Date().getTime();
+            const timeDiff = now - lastClickTime;
+            lastClickTime = now;
+
+            if (timeDiff < 2000) {
+                rapidClickCount++;
+                sys1Level = Math.min(sys1Level + 20, 100);
+                sys2Level = Math.max(sys2Level - 20, 0);
+            } else {
+                rapidClickCount = 0;
+                sys1Level = Math.max(sys1Level - 15, 10);
+                sys2Level = Math.min(sys2Level + 15, 100);
+            }
+
+            index = (index + 1) % videos.length;
+            const v = videos[index];
+            
+            if (v.category === lastCategory) {
+                consecutiveCategoryCount++;
+            } else {
+                consecutiveCategoryCount = 0; 
+            }
+            lastCategory = v.category;
+
+            updateMonitor();
+
+            document.getElementById('video-bg').style.background = v.color;
+            document.getElementById('video-category').innerText = `카테고리: ${v.category}`;
+            document.getElementById('video-icon').innerText = v.icon;
+            document.getElementById('video-title').innerText = v.title;
+            document.getElementById('video-desc').innerText = v.desc;
+
+            const videoBg = document.getElementById('video-bg');
+            
+            if (sys1Level >= 80 || consecutiveCategoryCount >= 2) {
+                videoBg.classList.add('system1-overload');
+            } else {
+                videoBg.classList.remove('system1-overload', 'system1-blur');
+            }
+
+            if (sys2Level <= 10 || rapidClickCount >= 5) {
+                triggerCaptcha('speed'); 
+            } else if (consecutiveCategoryCount >= 3) {
+                triggerCaptcha('bubble', v.category); 
+            }
+        }
+
+        function triggerCaptcha(reason, categoryName = "") {
+            isLocked = true;
+            document.getElementById('video-bg').classList.remove('system1-overload');
+            document.getElementById('video-bg').classList.add('system1-blur');
+            
+            const modal = document.getElementById('captcha-modal');
+            let targetSentence = "";
+
+            if (reason === 'speed') {
+                document.getElementById('captcha-title').innerText = "SYSTEM 2 로딩 중...";
+                document.getElementById('captcha-desc').innerHTML = "스크롤 속도가 비정상적으로 빠릅니다.<br>무비판적 수용 상태입니다.";
+                document.getElementById('captcha-badge').innerText = "🔒 무의식적 스크롤 잠금";
+                document.getElementById('captcha-badge').className = "text-xs font-bold text-red-400 border border-red-400 px-2 py-1 rounded mb-3 inline-block";
+                targetSentence = speedSentences[Math.floor(Math.random() * speedSentences.length)];
+            } else if (reason === 'bubble') {
+                document.getElementById('captcha-title').innerText = "필터 버블 경고!";
+                document.getElementById('captcha-desc').innerHTML = `<strong>'${categoryName}'</strong> 영상만 편식 중입니다.<br>확증편향 방지를 위해 마찰이 발생합니다.`;
+                document.getElementById('captcha-badge').innerText = "🔒 알고리즘 편식 잠금";
+                document.getElementById('captcha-badge').className = "text-xs font-bold text-yellow-400 border border-yellow-400 px-2 py-1 rounded mb-3 inline-block";
+                targetSentence = bubbleSentences[Math.floor(Math.random() * bubbleSentences.length)];
+            }
+            
+            document.getElementById('target-sentence').innerText = targetSentence;
+            modal.classList.add('active');
+            
+            const input = document.getElementById('captcha-input');
+            input.value = '';
+            setTimeout(() => input.focus(), 500);
+        }
+
+        document.getElementById('captcha-input').addEventListener('keyup', function(e) {
+            const target = document.getElementById('target-sentence').innerText;
+            const current = this.value;
+            const errorMsg = document.getElementById('error-msg');
+
+            if (current === target) {
+                errorMsg.style.opacity = '0';
+                this.style.borderBottomColor = '#00ffcc';
+                setTimeout(() => resolveCaptcha(), 500);
+            } else if (current.length >= target.length) {
+                errorMsg.style.opacity = '1';
+                this.style.borderBottomColor = '#ff4444';
+            } else {
+                errorMsg.style.opacity = '0';
+                this.style.borderBottomColor = '#555';
+            }
+        });
+
+        function resolveCaptcha() {
+            isLocked = false;
+            rapidClickCount = 0;
+            consecutiveCategoryCount = 0; 
+            sys1Level = 10; 
+            sys2Level = 100; 
+            updateMonitor();
+            document.getElementById('video-bg').classList.remove('system1-blur', 'system1-overload');
+            document.getElementById('captcha-modal').classList.remove('active');
+        }
+    </script>
+</body>
+</html>
